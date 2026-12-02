@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-02
+
+### Added
+
+- `git-check` script: finds every git repository under a directory and reports
+  uncommitted changes, commits to push or pull on all local branches, branches with no
+  upstream or a deleted upstream, stashes, detached HEAD and failed fetches.
+- Options `-n` (no fetch), `-q` (quiet), `-j JOBS` (parallel fetches) and `-h` (help).
+- Exit codes: `0` all clean, `1` at least one repository needs attention, `2` usage error.
+- `install.sh` and `uninstall.sh` for a local install into `~/.local/bin`.
+- Makefile with `install`, `uninstall`, `lint`, `test` and `help` targets.
+- bats-core test suite and GitHub Actions CI (ShellCheck and tests).
+
+[1.0.0]: https://github.com/caillebotteAntoine/GitCheck/releases/tag/v1.0.0
