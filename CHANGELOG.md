@@ -5,6 +5,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Status markers are now full emoji: ✅ ⚠️ ⬆️ ⬇️ 🚫 🗑️ 📦 📍 ❌, plus 🔁 while fetching
+  and ✅ / ❗ in the summary.
+- A branch that is both ahead and behind its upstream is now reported on a single
+  `↕️ diverged` line instead of two separate lines.
+
 ## [1.0.0] - 2026-12-02
 
 ### Added
@@ -18,4 +27,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Makefile with `install`, `uninstall`, `lint`, `test` and `help` targets.
 - bats-core test suite and GitHub Actions CI (ShellCheck and tests).
 
+[Unreleased]: https://github.com/caillebotteAntoine/GitCheck/compare/v1.0.0...HEAD
 [1.0.0]: https://github.com/caillebotteAntoine/GitCheck/releases/tag/v1.0.0

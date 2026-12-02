@@ -7,33 +7,44 @@ Find every git repository under a directory and show which ones are out of sync.
 
 ```console
 $ git-check ~/projects
-Fetching 5 repo(s)...
+🔁 Fetching 6 repo(s)...
 api
-  ⚠ 2 uncommitted change(s)
-  • feature/login: no upstream
-  ⬆ main: 2 to push
-✓ blog
+  ⚠️ 2 uncommitted change(s)
+  🚫 feature/login: no upstream
+  ⬆️ main: 2 to push
+✅ blog
+docs
+  ⬇️ main: 3 to pull
 dotfiles
-  ≡ 1 stash(es)
+  📦 1 stash(es)
 scripts
-  ⚠ detached HEAD
+  📍 detached HEAD
 webapp
-  ⬇ main: 1 to pull
-  • old-fix: upstream deleted
+  ↕️ main: diverged, 1 to push, 1 to pull
+  🗑️ old-fix: upstream deleted
 
-4/5 repo(s) need attention
+❗ 5/6 repo(s) need attention
 ```
 
 ## Features
 
 - Finds every git repository under a directory, at any depth.
 - Fetches all repositories in parallel (`git fetch --all --prune`, 30 s timeout each).
-- Checks **every local branch**, not just the current one, and reports:
-  - uncommitted changes (staged, unstaged and untracked files);
-  - commits to push and commits to pull;
-  - branches with no upstream;
-  - branches whose upstream was deleted on the remote.
-- Also reports stashes, detached HEAD and failed fetches.
+- Checks **every local branch**, not just the current one.
+- Reports each problem with an emoji:
+
+  | Emoji | Meaning |
+  |-------|---------|
+  | ✅ | Repository is clean and up to date |
+  | ⚠️ | Uncommitted changes (staged, unstaged or untracked files) |
+  | ⬆️ | Commits to push |
+  | ⬇️ | Commits to pull |
+  | ↕️ | Branch has diverged: commits to push **and** to pull |
+  | 🚫 | Branch has no upstream |
+  | 🗑️ | Upstream branch was deleted on the remote |
+  | 📦 | Stash entries |
+  | 📍 | Detached HEAD |
+  | ❌ | Fetch failed |
 - Quiet mode to show only the repositories that need attention.
 - Clear exit codes, so it works in scripts and cron jobs.
 - Handles paths with spaces. Colors are used only when the output is a terminal.
@@ -133,7 +144,7 @@ git check -q
 [If `~/.local/bin` is not in your PATH](#if-localbin-is-not-in-your-path), then open a
 new terminal.
 
-### `✗ fetch failed`
+### `❌ fetch failed`
 
 git-check fetches without prompting: it sets `GIT_TERMINAL_PROMPT=0` and runs SSH with
 `BatchMode=yes`, so a fetch that needs a password or a passphrase fails instead of

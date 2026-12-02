@@ -32,7 +32,7 @@ setup() {
 clone() { git clone -q "$REMOTE" "$WORK/$1"; }
 
 # commit_in DIR — create an empty commit in DIR
-commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
+commit_in() { git -C "$1" commit -q --allow-empty -m "change in $1"; }
 
 # --- Repository states -------------------------------------------------------
 
@@ -40,8 +40,8 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   clone repo
   run "$SCRIPT" "$WORK"
   [ "$status" -eq 0 ]
-  [[ $output == *"✓ repo"* ]]
-  [[ $output == *"All 1 repo(s) up to date"* ]]
+  [[ $output == *"✅ repo"* ]]
+  [[ $output == *"✅ All 1 repo(s) up to date"* ]]
 }
 
 @test "uncommitted changes are reported, exit 1" {
@@ -50,8 +50,8 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   touch "$WORK/repo/untracked"
   run "$SCRIPT" "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"2 uncommitted change(s)"* ]]
-  [[ $output == *"1/1 repo(s) need attention"* ]]
+  [[ $output == *"⚠️ 2 uncommitted change(s)"* ]]
+  [[ $output == *"❗ 1/1 repo(s) need attention"* ]]
 }
 
 @test "ahead: commits to push are reported" {
@@ -60,7 +60,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   commit_in "$WORK/repo"
   run "$SCRIPT" "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"main: 2 to push"* ]]
+  [[ $output == *"⬆️ main: 2 to push"* ]]
 }
 
 @test "behind: commits to pull are reported after fetch" {
@@ -69,8 +69,21 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   git -C "$BATS_TEST_TMPDIR/seed" push -q
   run "$SCRIPT" "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"Fetching 1 repo(s)..."* ]]
-  [[ $output == *"main: 1 to pull"* ]]
+  [[ $output == *"🔁 Fetching 1 repo(s)..."* ]]
+  [[ $output == *"⬇️ main: 1 to pull"* ]]
+}
+
+@test "diverged branch: one line with both counts" {
+  clone repo
+  commit_in "$WORK/repo"
+  commit_in "$BATS_TEST_TMPDIR/seed"
+  commit_in "$BATS_TEST_TMPDIR/seed"
+  git -C "$BATS_TEST_TMPDIR/seed" push -q
+  run "$SCRIPT" "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"↕️ main: diverged, 1 to push, 2 to pull"* ]]
+  [[ $output != *"⬆️"* ]]
+  [[ $output != *"⬇️"* ]]
 }
 
 @test "-n: does not fetch, so remote changes are not seen" {
@@ -80,7 +93,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   run "$SCRIPT" -n "$WORK"
   [ "$status" -eq 0 ]
   [[ $output != *"Fetching"* ]]
-  [[ $output == *"✓ repo"* ]]
+  [[ $output == *"✅ repo"* ]]
 }
 
 @test "branch without upstream is reported" {
@@ -88,7 +101,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   git -C "$WORK/repo" checkout -q -b feature
   run "$SCRIPT" -n "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"feature: no upstream"* ]]
+  [[ $output == *"🚫 feature: no upstream"* ]]
 }
 
 @test "deleted upstream branch is reported" {
@@ -99,7 +112,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   git -C "$REMOTE" branch -q -D feature
   run "$SCRIPT" "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"feature: upstream deleted"* ]]
+  [[ $output == *"🗑️ feature: upstream deleted"* ]]
 }
 
 @test "stash entries are reported" {
@@ -108,7 +121,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   git -C "$WORK/repo" stash -q
   run "$SCRIPT" -n "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"1 stash(es)"* ]]
+  [[ $output == *"📦 1 stash(es)"* ]]
   [[ $output != *"uncommitted"* ]]
 }
 
@@ -117,7 +130,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   git -C "$WORK/repo" checkout -q --detach
   run "$SCRIPT" -n "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"detached HEAD"* ]]
+  [[ $output == *"📍 detached HEAD"* ]]
 }
 
 @test "fetch failure is reported" {
@@ -125,7 +138,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   git -C "$WORK/repo" remote set-url origin "$BATS_TEST_TMPDIR/missing.git"
   run "$SCRIPT" "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"fetch failed"* ]]
+  [[ $output == *"❌ fetch failed"* ]]
 }
 
 @test "paths with spaces are handled" {
@@ -135,7 +148,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   commit_in "$WORK/my projects/repo two"
   run "$SCRIPT" "$WORK"
   [ "$status" -eq 1 ]
-  [[ $output == *"✓ my projects/repo one"* ]]
+  [[ $output == *"✅ my projects/repo one"* ]]
   [[ $output == *"my projects/repo two"*"main: 1 to push"* ]]
   [[ $output == *"1/2 repo(s) need attention"* ]]
 }
@@ -144,7 +157,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   clone repo
   run "$SCRIPT" -n "$WORK/repo"
   [ "$status" -eq 0 ]
-  [[ $output == *"✓ ."* ]]
+  [[ $output == *"✅ ."* ]]
 }
 
 # --- Options and exit codes --------------------------------------------------
@@ -163,8 +176,8 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   clone repo
   run "$SCRIPT" -q -n "$WORK"
   [ "$status" -eq 0 ]
-  [[ $output != *"✓ repo"* ]]
-  [[ $output == *"All 1 repo(s) up to date"* ]]
+  [[ $output != *"✅ repo"* ]]
+  [[ $output == *"✅ All 1 repo(s) up to date"* ]]
 }
 
 @test "-j: parallel fetch with a custom job count" {
@@ -181,7 +194,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   cd "$WORK" || return 1
   run "$SCRIPT" -n
   [ "$status" -eq 0 ]
-  [[ $output == *"✓ repo"* ]]
+  [[ $output == *"✅ repo"* ]]
 }
 
 @test "no repositories found: exit 0" {
@@ -273,7 +286,7 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change"; }
   clone repo
   run "$HOME/.local/bin/git-check" -n "$WORK"
   [ "$status" -eq 0 ]
-  [[ $output == *"✓ repo"* ]]
+  [[ $output == *"✅ repo"* ]]
 }
 
 @test "uninstall.sh: removes the installed script" {

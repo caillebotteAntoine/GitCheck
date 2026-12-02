@@ -32,7 +32,7 @@ mapfile -d '' repos < <(find "$base" -type d -name .git -prune -printf '%h\0' 2>
 # --- Fetch all repos in parallel; record failures ------------------------------
 failed=$(mktemp); trap 'rm -f "$failed"' EXIT
 if (( fetch )); then
-  printf '%sFetching %d repo(s)...%s\n' "$D" "${#repos[@]}" "$N"
+  printf '%s🔁 Fetching %d repo(s)...%s\n' "$D" "${#repos[@]}" "$N"
   # shellcheck disable=SC2016  # $1/$2 are expanded by sh -c, not by bash
   printf '%s\0' "${repos[@]}" | GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" \
     xargs -0 -r -P "$jobs" -I{} sh -c \
@@ -45,28 +45,33 @@ dirty_count=0
 for repo in "${repos[@]}"; do
   issues=()
 
-  grep -qxF -- "$repo" "$failed" && issues+=("${R}✗ fetch failed${N}")
+  grep -qxF -- "$repo" "$failed" && issues+=("${R}❌ fetch failed${N}")
 
   # Uncommitted changes (staged, unstaged, untracked)
   n=$(git -C "$repo" status --porcelain --ignore-submodules=dirty 2>/dev/null | wc -l)
-  (( n )) && issues+=("${Y}⚠ $n uncommitted change(s)${N}")
+  (( n )) && issues+=("${Y}⚠️ $n uncommitted change(s)${N}")
 
   # Detached HEAD
-  git -C "$repo" symbolic-ref -q HEAD >/dev/null || issues+=("${Y}⚠ detached HEAD${N}")
+  git -C "$repo" symbolic-ref -q HEAD >/dev/null || issues+=("${Y}📍 detached HEAD${N}")
 
   # All local branches in one call: upstream + ahead/behind
   while IFS='|' read -r br up track; do
-    if   [[ -z $up ]];         then issues+=("${Y}• $br: no upstream${N}")
-    elif [[ $track == gone ]]; then issues+=("${R}• $br: upstream deleted${N}")
+    if   [[ -z $up ]];         then issues+=("${Y}🚫 $br: no upstream${N}")
+    elif [[ $track == gone ]]; then issues+=("${R}🗑️ $br: upstream deleted${N}")
     else
-      [[ $track =~ ahead\ ([0-9]+)  ]] && issues+=("${Y}⬆ $br: ${BASH_REMATCH[1]} to push${N}")
-      [[ $track =~ behind\ ([0-9]+) ]] && issues+=("${Y}⬇ $br: ${BASH_REMATCH[1]} to pull${N}")
+      ahead=0 behind=0
+      [[ $track =~ ahead\ ([0-9]+)  ]] && ahead=${BASH_REMATCH[1]}
+      [[ $track =~ behind\ ([0-9]+) ]] && behind=${BASH_REMATCH[1]}
+      if   (( ahead && behind )); then issues+=("${R}↕️ $br: diverged, $ahead to push, $behind to pull${N}")
+      elif (( ahead ));           then issues+=("${Y}⬆️ $br: $ahead to push${N}")
+      elif (( behind ));          then issues+=("${Y}⬇️ $br: $behind to pull${N}")
+      fi
     fi
   done < <(git -C "$repo" for-each-ref --format='%(refname:short)|%(upstream:short)|%(upstream:track,nobracket)' refs/heads)
 
   # Stashes
   n=$(git -C "$repo" stash list 2>/dev/null | wc -l)
-  (( n )) && issues+=("${Y}≡ $n stash(es)${N}")
+  (( n )) && issues+=("${Y}📦 $n stash(es)${N}")
 
   # Output
   rel=${repo#"$base"/}; [[ $repo == "$base" ]] && rel=.
@@ -75,14 +80,14 @@ for repo in "${repos[@]}"; do
     printf '%s%s%s\n' "$B" "$rel" "$N"
     printf '  %s\n' "${issues[@]}"
   elif (( ! quiet )); then
-    printf '%s✓%s %s\n' "$G" "$N" "$rel"
+    printf '✅ %s\n' "$rel"
   fi
 done
 
 # --- Summary -----------------------------------------------------------------------
 echo
 if (( dirty_count )); then
-  printf '%s%d/%d repo(s) need attention%s\n' "$R" "$dirty_count" "${#repos[@]}" "$N"; exit 1
+  printf '%s❗ %d/%d repo(s) need attention%s\n' "$R" "$dirty_count" "${#repos[@]}" "$N"; exit 1
 else
-  printf '%sAll %d repo(s) up to date%s\n' "$G" "${#repos[@]}" "$N"
+  printf '%s✅ All %d repo(s) up to date%s\n' "$G" "${#repos[@]}" "$N"
 fi
