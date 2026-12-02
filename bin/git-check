@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# git-check.sh — Report sync status of every git repo under a directory.
-# Usage: git-check.sh [-n] [-q] [-j JOBS] [DIR]
+# git-check — Report sync status of every git repo under a directory.
+# Usage: git-check [-n] [-q] [-j JOBS] [DIR]
 #   -n  no fetch (offline, faster)
 #   -q  quiet: only show repos with issues
 #   -j  parallel fetch jobs (default 8)
