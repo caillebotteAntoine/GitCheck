@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# git-check.sh — Report sync status of every git repo under a directory.
+# Usage: git-check.sh [-n] [-q] [-j JOBS] [DIR]
+#   -n  no fetch (offline, faster)
+#   -q  quiet: only show repos with issues
+#   -j  parallel fetch jobs (default 8)
+# Exit code: 0 = all clean, 1 = at least one repo needs attention, 2 = usage error.
+set -uo pipefail
+
+fetch=1 quiet=0 jobs=8
+while getopts ":nqj:h" opt; do
+  case $opt in
+    n) fetch=0 ;;
+    q) quiet=1 ;;
+    j) jobs=$OPTARG ;;
+    h) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    *) echo "Invalid option: -$OPTARG" >&2; exit 2 ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+base=$(realpath -e -- "${1:-.}" 2>/dev/null) || { echo "No such directory: ${1:-.}" >&2; exit 2; }
+
+# Colors only when writing to a terminal
+if [[ -t 1 ]]; then R=$'\e[31m' G=$'\e[32m' Y=$'\e[33m' B=$'\e[1m' D=$'\e[2m' N=$'\e[0m'
+else R='' G='' Y='' B='' D='' N=''; fi
+
+# --- Discover repos (NUL-safe, skip nested .git contents) ---------------------
+mapfile -d '' repos < <(find "$base" -type d -name .git -prune -printf '%h\0' 2>/dev/null | sort -z)
+(( ${#repos[@]} )) || { echo "No git repositories found in $base"; exit 0; }
+
+# --- Fetch all repos in parallel; record failures ------------------------------
+failed=$(mktemp); trap 'rm -f "$failed"' EXIT
+if (( fetch )); then
+  printf '%sFetching %d repo(s)...%s\n' "$D" "${#repos[@]}" "$N"
+  printf '%s\0' "${repos[@]}" | GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" \
+    xargs -0 -r -P "$jobs" -I{} sh -c \
+      'timeout 30 git -C "$1" fetch --all --prune --quiet 2>/dev/null || printf "%s\n" "$1" >> "$2"' \
+      _ {} "$failed"
+fi
+
+# --- Inspect each repo -----------------------------------------------------------
+dirty_count=0
+for repo in "${repos[@]}"; do
+  issues=()
+
+  grep -qxF -- "$repo" "$failed" && issues+=("${R}✗ fetch failed${N}")
+
+  # Uncommitted changes (staged, unstaged, untracked)
+  n=$(git -C "$repo" status --porcelain --ignore-submodules=dirty 2>/dev/null | wc -l)
+  (( n )) && issues+=("${Y}⚠ $n uncommitted change(s)${N}")
+
+  # Detached HEAD
+  git -C "$repo" symbolic-ref -q HEAD >/dev/null || issues+=("${Y}⚠ detached HEAD${N}")
+
+  # All local branches in one call: upstream + ahead/behind
+  while IFS='|' read -r br up track; do
+    if   [[ -z $up ]];         then issues+=("${Y}• $br: no upstream${N}")
+    elif [[ $track == gone ]]; then issues+=("${R}• $br: upstream deleted${N}")
+    else
+      [[ $track =~ ahead\ ([0-9]+)  ]] && issues+=("${Y}⬆ $br: ${BASH_REMATCH[1]} to push${N}")
+      [[ $track =~ behind\ ([0-9]+) ]] && issues+=("${Y}⬇ $br: ${BASH_REMATCH[1]} to pull${N}")
+    fi
+  done < <(git -C "$repo" for-each-ref --format='%(refname:short)|%(upstream:short)|%(upstream:track,nobracket)' refs/heads)
+
+  # Stashes
+  n=$(git -C "$repo" stash list 2>/dev/null | wc -l)
+  (( n )) && issues+=("${Y}≡ $n stash(es)${N}")
+
+  # Output
+  rel=${repo#"$base"/}; [[ $repo == "$base" ]] && rel=.
+  if (( ${#issues[@]} )); then
+    ((dirty_count++))
+    printf '%s%s%s\n' "$B" "$rel" "$N"
+    printf '  %s\n' "${issues[@]}"
+  elif (( ! quiet )); then
+    printf '%s✓%s %s\n' "$G" "$N" "$rel"
+  fi
+done
+
+# --- Summary -----------------------------------------------------------------------
+echo
+if (( dirty_count )); then
+  printf '%s%d/%d repo(s) need attention%s\n' "$R" "$dirty_count" "${#repos[@]}" "$N"; exit 1
+else
+  printf '%sAll %d repo(s) up to date%s\n' "$G" "${#repos[@]}" "$N"
+fi
