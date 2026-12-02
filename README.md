@@ -28,7 +28,8 @@ webapp
 
 ## Features
 
-- Finds every git repository under a directory, at any depth.
+- Finds every git repository under a directory, at any depth (Python virtual
+  environments such as `.venv`, `venv`, `.tox` and `.nox` are skipped).
 - Fetches all repositories in parallel (`git fetch --all --prune`, 30 s timeout each).
 - Checks **every local branch**, not just the current one.
 - Reports each problem with an emoji:

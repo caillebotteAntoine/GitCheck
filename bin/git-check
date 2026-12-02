@@ -26,7 +26,11 @@ if [[ -t 1 ]]; then R=$'\e[31m' G=$'\e[32m' Y=$'\e[33m' B=$'\e[1m' D=$'\e[2m' N=
 else R='' G='' Y='' B='' D='' N=''; fi
 
 # --- Discover repos (NUL-safe, skip nested .git contents) ---------------------
-mapfile -d '' repos < <(find "$base" -type d -name .git -prune -printf '%h\0' 2>/dev/null | sort -z)
+# Python virtual environments (Poetry/venv/tox/nox) are skipped: they can hold
+# git checkouts of dependencies (e.g. .venv/src/<pkg>) that are not your repos.
+mapfile -d '' repos < <(find "$base" -mindepth 1 -type d \
+  \( \( -name .venv -o -name venv -o -name .tox -o -name .nox \) -prune \
+  -o -name .git -prune -printf '%h\0' \) 2>/dev/null | sort -z)
 (( ${#repos[@]} )) || { echo "No git repositories found in $base"; exit 0; }
 
 # --- Fetch all repos in parallel; record failures ------------------------------

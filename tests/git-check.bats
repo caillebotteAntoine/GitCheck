@@ -302,3 +302,16 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change in $1"; }
   [ "$status" -eq 0 ]
   [[ $output == *"Nothing to do"* ]]
 }
+
+@test "repos inside Python virtual environments are skipped" {
+  clone repo
+  for venv in .venv venv .tox .nox; do
+    mkdir -p "$WORK/repo/$venv/src"
+    git init -q "$WORK/repo/$venv/src/dep"
+  done
+  printf '.venv/\nvenv/\n.tox/\n.nox/\n' > "$WORK/repo/.git/info/exclude"
+  run "$SCRIPT" -n "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output != *"src/dep"* ]]
+  [[ $output == *"✅ All 1 repo(s) up to date"* ]]
+}
