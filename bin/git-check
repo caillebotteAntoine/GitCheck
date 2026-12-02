@@ -33,6 +33,7 @@ mapfile -d '' repos < <(find "$base" -type d -name .git -prune -printf '%h\0' 2>
 failed=$(mktemp); trap 'rm -f "$failed"' EXIT
 if (( fetch )); then
   printf '%sFetching %d repo(s)...%s\n' "$D" "${#repos[@]}" "$N"
+  # shellcheck disable=SC2016  # $1/$2 are expanded by sh -c, not by bash
   printf '%s\0' "${repos[@]}" | GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" \
     xargs -0 -r -P "$jobs" -I{} sh -c \
       'timeout 30 git -C "$1" fetch --all --prune --quiet 2>/dev/null || printf "%s\n" "$1" >> "$2"' \
