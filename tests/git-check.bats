@@ -222,6 +222,83 @@ commit_in() { git -C "$1" commit -q --allow-empty -m "change in $1"; }
   [[ $output == *"Exit code"* ]]
 }
 
+# --- --pull -------------------------------------------------------------------
+
+# push_upstream N — push N new commits to the remote from the seed clone
+push_upstream() {
+  for _ in $(seq "$1"); do commit_in "$BATS_TEST_TMPDIR/seed"; done
+  git -C "$BATS_TEST_TMPDIR/seed" push -q
+}
+
+@test "--pull: lists then fast-forwards a clean repo that is behind, exit 0" {
+  clone repo
+  push_upstream 2
+  run "$SCRIPT" --pull "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"⬇️ main: 2 to pull"* ]]
+  [[ $output == *"⬇️ 1 repo(s) to pull:"*"repo (main, 2 commit(s))"*"✅ repo: pulled"* ]]
+  [[ $output == *"✅ All 1 repo(s) up to date"* ]]
+  [ "$(git -C "$WORK/repo" rev-parse HEAD)" = "$(git -C "$REMOTE" rev-parse main)" ]
+}
+
+@test "-p: short form of --pull" {
+  clone repo
+  push_upstream 1
+  run "$SCRIPT" -p "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"✅ repo: pulled"* ]]
+}
+
+@test "--pull: skips a repo with uncommitted changes" {
+  clone repo
+  push_upstream 1
+  echo change >> "$WORK/repo/README"
+  before=$(git -C "$WORK/repo" rev-parse HEAD)
+  run "$SCRIPT" --pull "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"⬇️ Nothing to pull"* ]]
+  [ "$(git -C "$WORK/repo" rev-parse HEAD)" = "$before" ]
+}
+
+@test "--pull: skips a repo with commits to push on any branch" {
+  clone diverged
+  clone other
+  commit_in "$WORK/diverged"
+  git -C "$WORK/other" checkout -q -b feature
+  git -C "$WORK/other" push -q -u origin feature 2>/dev/null
+  commit_in "$WORK/other"
+  git -C "$WORK/other" checkout -q main
+  push_upstream 1
+  run "$SCRIPT" --pull "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"⬇️ Nothing to pull"* ]]
+  [ "$(git -C "$WORK/other" rev-parse main)" != "$(git -C "$REMOTE" rev-parse main)" ]
+}
+
+@test "--pull: a pulled repo with other issues still needs attention" {
+  clone repo
+  push_upstream 1
+  git -C "$WORK/repo" checkout -q -b feature
+  git -C "$WORK/repo" checkout -q main
+  run "$SCRIPT" --pull "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"✅ repo: pulled"* ]]
+  [[ $output == *"🚫 feature: no upstream"* ]]
+}
+
+@test "--pull: nothing to pull when everything is up to date" {
+  clone repo
+  run "$SCRIPT" --pull "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"⬇️ Nothing to pull"* ]]
+}
+
+@test "invalid long option: exit 2" {
+  run "$SCRIPT" --nope
+  [ "$status" -eq 2 ]
+  [[ $output == *"Invalid option: --nope"* ]]
+}
+
 # --- install.sh / uninstall.sh ---------------------------------------------
 
 @test "install.sh: installs an executable copy into ~/.local/bin" {

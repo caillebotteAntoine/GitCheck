@@ -46,6 +46,8 @@ webapp
   | 📦 | Stash entries |
   | 📍 | Detached HEAD |
   | ❌ | Fetch failed |
+- Optional `--pull` to fast-forward every repository that has no local changes and
+  nothing to push. The list of repositories to pull is printed before anything changes.
 - Quiet mode to show only the repositories that need attention.
 - Clear exit codes, so it works in scripts and cron jobs.
 - Handles paths with spaces. Colors are used only when the output is a terminal.
@@ -91,7 +93,7 @@ command -v git-check    # should print ~/.local/bin/git-check
 ## Usage
 
 ```text
-git-check [-n] [-q] [-j JOBS] [DIR]
+git-check [-n] [-q] [-p] [-j JOBS] [DIR]
 ```
 
 `DIR` defaults to the current directory.
@@ -100,8 +102,9 @@ git-check [-n] [-q] [-j JOBS] [DIR]
 |-----------|-------------------------------------------------|
 | `-n`      | No fetch: offline and faster, but uses the remote state from the last fetch |
 | `-q`      | Quiet: show only the repositories with issues   |
+| `-p`, `--pull` | Fast-forward the safe repositories after the report (see [Pull](#pull)) |
 | `-j JOBS` | Number of parallel fetches (default: 8)         |
-| `-h`      | Show help                                       |
+| `-h`, `--help` | Show help                                  |
 
 ### Examples
 
@@ -111,7 +114,38 @@ git-check ~/projects        # check repositories under ~/projects
 git-check -q ~/projects     # show only the repositories that need attention
 git-check -n ~/projects     # skip fetching (offline)
 git-check -j 16 ~/projects  # use 16 parallel fetches
+git-check --pull ~/projects # also pull the repositories that are safe to update
 ```
+
+### Pull
+
+With `-p` or `--pull`, git-check first prints the usual report, then the list of
+repositories it will update, and only then updates them. A repository is pulled only
+when all of these are true:
+
+- the fetch succeeded;
+- it has no uncommitted change (staged, unstaged or untracked);
+- no local branch has commits to push (ahead or diverged);
+- a branch is checked out (no detached HEAD) and it is behind its upstream.
+
+Only the checked-out branch is updated, with a fast-forward
+(`git merge --ff-only @{upstream}`): no merge commit is ever created. Other branches and
+stashes are left as they are.
+
+```console
+$ git-check --pull ~/projects
+...
+⬇️ 2 repo(s) to pull:
+  blog (main, 1 commit(s))
+  docs (main, 3 commit(s))
+🔁 Pulling...
+  ✅ blog: pulled
+  ✅ docs: pulled
+```
+
+A repository whose only issue was "to pull" no longer counts in the summary and the exit
+code once it has been pulled. With `-n`, the pull uses the remote state from the last
+fetch.
 
 ### Exit codes
 

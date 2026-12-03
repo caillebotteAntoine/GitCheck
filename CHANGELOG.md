@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `-p` / `--pull` option: after the report, lists then fast-forwards every repository
+  with no uncommitted change and no commit to push whose checked-out branch is behind
+  its upstream. `--help` is accepted as a long form of `-h`.
+
 ### Fixed
 
 - Repositories inside Python virtual environments (`.venv`, `venv`, `.tox`, `.nox`),

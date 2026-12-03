@@ -1,19 +1,34 @@
 #!/usr/bin/env bash
 # git-check — Report sync status of every git repo under a directory.
-# Usage: git-check [-n] [-q] [-j JOBS] [DIR]
+# Usage: git-check [-n] [-q] [-p] [-j JOBS] [DIR]
 #   -n  no fetch (offline, faster)
 #   -q  quiet: only show repos with issues
+#   -p, --pull  fast-forward repos with no local changes and nothing to push
 #   -j  parallel fetch jobs (default 8)
 # Exit code: 0 = all clean, 1 = at least one repo needs attention, 2 = usage error.
 set -uo pipefail
 
-fetch=1 quiet=0 jobs=8
-while getopts ":nqj:h" opt; do
+# Translate long options to their short form for getopts
+args=()
+for arg in "$@"; do
+  case $arg in
+    --pull) args+=(-p) ;;
+    --help) args+=(-h) ;;
+    --)     args+=(--) ;;
+    --*)    echo "Invalid option: $arg" >&2; exit 2 ;;
+    *)      args+=("$arg") ;;
+  esac
+done
+set -- ${args[@]+"${args[@]}"}
+
+fetch=1 quiet=0 pull=0 jobs=8
+while getopts ":nqpj:h" opt; do
   case $opt in
     n) fetch=0 ;;
     q) quiet=1 ;;
+    p) pull=1 ;;
     j) jobs=$OPTARG ;;
-    h) sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 0 ;;
+    h) sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "Invalid option: -$OPTARG" >&2; exit 2 ;;
   esac
 done
@@ -46,17 +61,20 @@ fi
 
 # --- Inspect each repo -----------------------------------------------------------
 dirty_count=0
+pull_repos=() pull_info=() pull_fixes=()  # repos to fast-forward (with --pull)
 for repo in "${repos[@]}"; do
   issues=()
+  safe=1        # no uncommitted change, no commit to push, fetch OK
+  cur_behind=0  # commits to pull on the checked-out branch
 
-  grep -qxF -- "$repo" "$failed" && issues+=("${R}❌ fetch failed${N}")
+  grep -qxF -- "$repo" "$failed" && { issues+=("${R}❌ fetch failed${N}"); safe=0; }
 
   # Uncommitted changes (staged, unstaged, untracked)
   n=$(git -C "$repo" status --porcelain --ignore-submodules=dirty 2>/dev/null | wc -l)
-  (( n )) && issues+=("${Y}⚠️ $n uncommitted change(s)${N}")
+  (( n )) && { issues+=("${Y}⚠️ $n uncommitted change(s)${N}"); safe=0; }
 
   # Detached HEAD
-  git -C "$repo" symbolic-ref -q HEAD >/dev/null || issues+=("${Y}📍 detached HEAD${N}")
+  cur=$(git -C "$repo" symbolic-ref -q --short HEAD) || issues+=("${Y}📍 detached HEAD${N}")
 
   # All local branches in one call: upstream + ahead/behind
   while IFS='|' read -r br up track; do
@@ -66,6 +84,8 @@ for repo in "${repos[@]}"; do
       ahead=0 behind=0
       [[ $track =~ ahead\ ([0-9]+)  ]] && ahead=${BASH_REMATCH[1]}
       [[ $track =~ behind\ ([0-9]+) ]] && behind=${BASH_REMATCH[1]}
+      (( ahead )) && safe=0
+      [[ $br == "$cur" ]] && cur_behind=$behind
       if   (( ahead && behind )); then issues+=("${R}↕️ $br: diverged, $ahead to push, $behind to pull${N}")
       elif (( ahead ));           then issues+=("${Y}⬆️ $br: $ahead to push${N}")
       elif (( behind ));          then issues+=("${Y}⬇️ $br: $behind to pull${N}")
@@ -79,6 +99,11 @@ for repo in "${repos[@]}"; do
 
   # Output
   rel=${repo#"$base"/}; [[ $repo == "$base" ]] && rel=.
+  if (( pull && safe && cur_behind )); then
+    pull_repos+=("$repo") pull_info+=("$rel ($cur, $cur_behind commit(s))")
+    # Pulling fixes the repo if being behind on this branch was its only issue
+    pull_fixes+=("$(( ${#issues[@]} == 1 ))")
+  fi
   if (( ${#issues[@]} )); then
     ((dirty_count++))
     printf '%s%s%s\n' "$B" "$rel" "$N"
@@ -87,6 +112,27 @@ for repo in "${repos[@]}"; do
     printf '✅ %s\n' "$rel"
   fi
 done
+
+# --- Pull: list what will change, then fast-forward ---------------------------------
+if (( pull )); then
+  echo
+  if (( ${#pull_repos[@]} )); then
+    printf '%s⬇️ %d repo(s) to pull:%s\n' "$B" "${#pull_repos[@]}" "$N"
+    printf '  %s\n' "${pull_info[@]}"
+    printf '%s🔁 Pulling...%s\n' "$D" "$N"
+    for i in "${!pull_repos[@]}"; do
+      repo=${pull_repos[i]} rel=${pull_info[i]% (*}
+      if git -C "$repo" merge --ff-only --quiet '@{upstream}' >/dev/null 2>&1; then
+        printf '  %s✅ %s: pulled%s\n' "$G" "$rel" "$N"
+        (( pull_fixes[i] )) && ((dirty_count--))
+      else
+        printf '  %s❌ %s: pull failed%s\n' "$R" "$rel" "$N"
+      fi
+    done
+  else
+    printf '%s⬇️ Nothing to pull%s\n' "$D" "$N"
+  fi
+fi
 
 # --- Summary -----------------------------------------------------------------------
 echo
