@@ -230,14 +230,13 @@ push_upstream() {
   git -C "$BATS_TEST_TMPDIR/seed" push -q
 }
 
-@test "--pull: lists then fast-forwards a clean repo that is behind, exit 0" {
+@test "--pull: lists then fast-forwards a clean repo before the report, exit 0" {
   clone repo
   push_upstream 2
   run "$SCRIPT" --pull "$WORK"
   [ "$status" -eq 0 ]
-  [[ $output == *"⬇️ main: 2 to pull"* ]]
-  [[ $output == *"⬇️ 1 repo(s) to pull:"*"repo (main, 2 commit(s))"*"✅ repo: pulled"* ]]
-  [[ $output == *"✅ All 1 repo(s) up to date"* ]]
+  [[ $output == *"⬇️ 1 repo(s) to pull:"*"repo (main, 2 commit(s))"*"✅ repo: pulled"*"✅ repo"*"✅ All 1 repo(s) up to date"* ]]
+  [[ $output != *"main: 2 to pull"* ]]
   [ "$(git -C "$WORK/repo" rev-parse HEAD)" = "$(git -C "$REMOTE" rev-parse main)" ]
 }
 
@@ -284,6 +283,17 @@ push_upstream() {
   [ "$status" -eq 1 ]
   [[ $output == *"✅ repo: pulled"* ]]
   [[ $output == *"🚫 feature: no upstream"* ]]
+}
+
+@test "--pull: a failed pull is reported, exit 1" {
+  clone repo
+  push_upstream 1
+  touch "$WORK/repo/.git/index.lock"
+  run "$SCRIPT" --pull "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"❌ repo: pull failed"* ]]
+  [[ $output == *"⬇️ main: 1 to pull"* ]]
+  [[ $output == *"❌ pull failed"* ]]
 }
 
 @test "--pull: nothing to pull when everything is up to date" {

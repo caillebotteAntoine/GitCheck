@@ -45,9 +45,10 @@ webapp
   | 🗑️ | Upstream branch was deleted on the remote |
   | 📦 | Stash entries |
   | 📍 | Detached HEAD |
-  | ❌ | Fetch failed |
-- Optional `--pull` to fast-forward every repository that has no local changes and
-  nothing to push. The list of repositories to pull is printed before anything changes.
+  | ❌ | Fetch failed, or pull failed (with `--pull`) |
+- Optional `--pull` to fast-forward, before the report, every repository that has no
+  local changes and nothing to push. The list of repositories to pull is printed before
+  anything changes.
 - Quiet mode to show only the repositories that need attention.
 - Clear exit codes, so it works in scripts and cron jobs.
 - Handles paths with spaces. Colors are used only when the output is a terminal.
@@ -102,7 +103,7 @@ git-check [-n] [-q] [-p] [-j JOBS] [DIR]
 |-----------|-------------------------------------------------|
 | `-n`      | No fetch: offline and faster, but uses the remote state from the last fetch |
 | `-q`      | Quiet: show only the repositories with issues   |
-| `-p`, `--pull` | Fast-forward the safe repositories after the report (see [Pull](#pull)) |
+| `-p`, `--pull` | Fast-forward the safe repositories before the report (see [Pull](#pull)) |
 | `-j JOBS` | Number of parallel fetches (default: 8)         |
 | `-h`, `--help` | Show help                                  |
 
@@ -119,9 +120,10 @@ git-check --pull ~/projects # also pull the repositories that are safe to update
 
 ### Pull
 
-With `-p` or `--pull`, git-check first prints the usual report, then the list of
-repositories it will update, and only then updates them. A repository is pulled only
-when all of these are true:
+With `-p` or `--pull`, git-check updates the repositories **before** the report, so the
+report shows the state after the pull. It first prints the list of repositories it will
+update, and only then updates them. A repository is pulled only when all of these are
+true:
 
 - the fetch succeeded;
 - it has no uncommitted change (staged, unstaged or untracked);
@@ -134,32 +136,25 @@ stashes are left as they are.
 
 ```console
 $ git-check --pull ~/projects
-...
+🔁 Fetching 3 repo(s)...
 ⬇️ 2 repo(s) to pull:
   blog (main, 1 commit(s))
   docs (main, 3 commit(s))
 🔁 Pulling...
   ✅ blog: pulled
   ✅ docs: pulled
+
+api
+  ⚠️ 2 uncommitted change(s)
+  ⬇️ main: 1 to pull
+✅ blog
+✅ docs
+
+❗ 1/3 repo(s) need attention
 ```
 
-A repository whose only issue was "to pull" no longer counts in the summary and the exit
-code once it has been pulled. With `-n`, the pull uses the remote state from the last
-fetch.
-
-### Exit codes
-
-| Code | Meaning                                          |
-|------|--------------------------------------------------|
-| `0`  | All repositories are clean and up to date (or no repository was found) |
-| `1`  | At least one repository needs attention          |
-| `2`  | Usage error (invalid option, directory not found) |
-
-So you can use it in a script:
-
-```sh
-git-check -q ~/projects || echo "Some repositories need attention"
-```
+A repository that could not be pulled shows `❌ pull failed` in the report. With `-n`,
+the pull uses the remote state from the last fetch.
 
 ## Use as a git subcommand
 

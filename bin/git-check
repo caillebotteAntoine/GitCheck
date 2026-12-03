@@ -3,7 +3,7 @@
 # Usage: git-check [-n] [-q] [-p] [-j JOBS] [DIR]
 #   -n  no fetch (offline, faster)
 #   -q  quiet: only show repos with issues
-#   -p, --pull  fast-forward repos with no local changes and nothing to push
+#   -p, --pull  first fast-forward repos with no local changes and nothing to push
 #   -j  parallel fetch jobs (default 8)
 # Exit code: 0 = all clean, 1 = at least one repo needs attention, 2 = usage error.
 set -uo pipefail
@@ -59,15 +59,16 @@ if (( fetch )); then
       _ {} "$failed"
 fi
 
-# --- Inspect each repo -----------------------------------------------------------
-dirty_count=0
-pull_repos=() pull_info=() pull_fixes=()  # repos to fast-forward (with --pull)
-for repo in "${repos[@]}"; do
-  issues=()
-  safe=1        # no uncommitted change, no commit to push, fetch OK
-  cur_behind=0  # commits to pull on the checked-out branch
+# --- Inspect one repo ------------------------------------------------------------
+# inspect REPO — sets: issues (array), safe (no uncommitted change, no commit to
+# push, fetch OK), cur (checked-out branch) and cur_behind (its commits to pull).
+declare -A pull_failed=()
+inspect() {
+  local repo=$1 n br up track ahead behind
+  issues=() safe=1 cur_behind=0
 
   grep -qxF -- "$repo" "$failed" && { issues+=("${R}❌ fetch failed${N}"); safe=0; }
+  [[ -n ${pull_failed[$repo]-} ]] && issues+=("${R}❌ pull failed${N}")
 
   # Uncommitted changes (staged, unstaged, untracked)
   n=$(git -C "$repo" status --porcelain --ignore-submodules=dirty 2>/dev/null | wc -l)
@@ -96,14 +97,42 @@ for repo in "${repos[@]}"; do
   # Stashes
   n=$(git -C "$repo" stash list 2>/dev/null | wc -l)
   (( n )) && issues+=("${Y}📦 $n stash(es)${N}")
+}
 
-  # Output
-  rel=${repo#"$base"/}; [[ $repo == "$base" ]] && rel=.
-  if (( pull && safe && cur_behind )); then
-    pull_repos+=("$repo") pull_info+=("$rel ($cur, $cur_behind commit(s))")
-    # Pulling fixes the repo if being behind on this branch was its only issue
-    pull_fixes+=("$(( ${#issues[@]} == 1 ))")
+relpath() { if [[ $1 == "$base" ]]; then echo .; else echo "${1#"$base"/}"; fi; }
+
+# --- Pull (before the report): list what will change, then fast-forward ----------
+if (( pull )); then
+  pull_repos=() pull_info=()
+  for repo in "${repos[@]}"; do
+    inspect "$repo"
+    (( safe && cur_behind )) || continue
+    pull_repos+=("$repo") pull_info+=("$(relpath "$repo") ($cur, $cur_behind commit(s))")
+  done
+
+  if (( ${#pull_repos[@]} )); then
+    printf '%s⬇️ %d repo(s) to pull:%s\n' "$B" "${#pull_repos[@]}" "$N"
+    printf '  %s\n' "${pull_info[@]}"
+    printf '%s🔁 Pulling...%s\n' "$D" "$N"
+    for repo in "${pull_repos[@]}"; do
+      if git -C "$repo" merge --ff-only --quiet '@{upstream}' >/dev/null 2>&1; then
+        printf '  %s✅ %s: pulled%s\n' "$G" "$(relpath "$repo")" "$N"
+      else
+        printf '  %s❌ %s: pull failed%s\n' "$R" "$(relpath "$repo")" "$N"
+        pull_failed[$repo]=1
+      fi
+    done
+  else
+    printf '%s⬇️ Nothing to pull%s\n' "$D" "$N"
   fi
+  echo
+fi
+
+# --- Report ----------------------------------------------------------------------
+dirty_count=0
+for repo in "${repos[@]}"; do
+  inspect "$repo"
+  rel=$(relpath "$repo")
   if (( ${#issues[@]} )); then
     ((dirty_count++))
     printf '%s%s%s\n' "$B" "$rel" "$N"
@@ -112,27 +141,6 @@ for repo in "${repos[@]}"; do
     printf '✅ %s\n' "$rel"
   fi
 done
-
-# --- Pull: list what will change, then fast-forward ---------------------------------
-if (( pull )); then
-  echo
-  if (( ${#pull_repos[@]} )); then
-    printf '%s⬇️ %d repo(s) to pull:%s\n' "$B" "${#pull_repos[@]}" "$N"
-    printf '  %s\n' "${pull_info[@]}"
-    printf '%s🔁 Pulling...%s\n' "$D" "$N"
-    for i in "${!pull_repos[@]}"; do
-      repo=${pull_repos[i]} rel=${pull_info[i]% (*}
-      if git -C "$repo" merge --ff-only --quiet '@{upstream}' >/dev/null 2>&1; then
-        printf '  %s✅ %s: pulled%s\n' "$G" "$rel" "$N"
-        (( pull_fixes[i] )) && ((dirty_count--))
-      else
-        printf '  %s❌ %s: pull failed%s\n' "$R" "$rel" "$N"
-      fi
-    done
-  else
-    printf '%s⬇️ Nothing to pull%s\n' "$D" "$N"
-  fi
-fi
 
 # --- Summary -----------------------------------------------------------------------
 echo
