@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `-P` / `--push` option: before the report, lists then pushes every local branch
+  that has commits to push and nothing to pull, to its own upstream and never forced.
+  A failed push is reported as `❌ push failed`.
+
 ## [1.2.1] - 2026-12-03
 
 ### Changed

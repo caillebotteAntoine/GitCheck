@@ -45,10 +45,13 @@ webapp
   | 🗑️ | Upstream branch was deleted on the remote |
   | 📦 | Stash entries |
   | 📍 | Detached HEAD |
-  | ❌ | Fetch failed, or pull failed (with `--pull`) |
+  | ❌ | Fetch failed, pull failed (with `--pull`) or push failed (with `--push`) |
 - Optional `--pull` to fast-forward, before the report, every repository that has no
   local changes and nothing to push. The list of repositories to pull is printed before
   anything changes.
+- Optional `--push` to push, before the report, every branch that has commits to push
+  and nothing to pull (never forced). The list of repositories to push is printed
+  before anything changes.
 - Quiet mode to show only the repositories that need attention.
 - Clear exit codes, so it works in scripts and cron jobs.
 - Handles paths with spaces. Colors are used only when the output is a terminal.
@@ -94,7 +97,7 @@ command -v git-check    # should print ~/.local/bin/git-check
 ## Usage
 
 ```text
-git-check [-n] [-q] [-p] [-j JOBS] [DIR]
+git-check [-n] [-q] [-p] [-P] [-j JOBS] [DIR]
 ```
 
 `DIR` defaults to the current directory.
@@ -104,6 +107,7 @@ git-check [-n] [-q] [-p] [-j JOBS] [DIR]
 | `-n`      | No fetch: offline and faster, but uses the remote state from the last fetch |
 | `-q`      | Quiet: show only the repositories with issues   |
 | `-p`, `--pull` | Fast-forward the safe repositories before the report (see [Pull](#pull)) |
+| `-P`, `--push` | Push the branches that are ahead before the report (see [Push](#push)) |
 | `-j JOBS` | Number of parallel fetches (default: 8)         |
 | `-h`, `--help` | Show help                                  |
 
@@ -116,6 +120,7 @@ git-check -q ~/projects     # show only the repositories that need attention
 git-check -n ~/projects     # skip fetching (offline)
 git-check -j 16 ~/projects  # use 16 parallel fetches
 git-check --pull ~/projects # also pull the repositories that are safe to update
+git-check --push ~/projects # also push the branches that have commits to push
 ```
 
 ### Pull
@@ -155,6 +160,44 @@ api
 
 A repository that could not be pulled shows `❌ pull failed` in the report. With `-n`,
 the pull uses the remote state from the last fetch.
+
+### Push
+
+With `-P` or `--push`, git-check pushes **before** the report, so the report shows the
+state after the push. It first prints the list of repositories and branches it will
+push, and only then pushes them. A branch is pushed only when all of these are true:
+
+- the fetch of its repository succeeded;
+- it has an upstream, and that upstream still exists on the remote;
+- it has commits to push and nothing to pull (a diverged branch is skipped).
+
+Every local branch that meets these conditions is pushed, not only the checked-out one.
+Each branch is pushed to its own upstream (`git push <remote> <branch>:<upstream branch>`),
+without `--force`, so the push is always a fast-forward. Uncommitted changes do not
+block a push: pushing does not touch the work tree. Like the fetch, the push never
+prompts for a password and has a 30 s timeout.
+
+```console
+$ git-check --push ~/projects
+🔁 Fetching 3 repo(s)...
+⬆️ 2 repo(s) to push:
+  api (feature/login: 1 commit(s), main: 2 commit(s))
+  blog (main: 1 commit(s))
+🔁 Pushing...
+  ✅ api: pushed
+  ✅ blog: pushed
+
+✅ api
+✅ blog
+docs
+  ↕️ main: diverged, 1 to push, 1 to pull
+
+❗ 1/3 repo(s) need attention
+```
+
+A repository with at least one branch that could not be pushed shows `❌ push failed`
+in the report. With `--pull` and `--push` together, the pull runs first, then the push.
+With `-n`, the list of branches to push uses the remote state from the last fetch.
 
 ## Use as a git subcommand
 

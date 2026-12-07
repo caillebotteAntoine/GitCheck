@@ -303,6 +303,121 @@ push_upstream() {
   [[ $output == *"⬇️ Nothing to pull"* ]]
 }
 
+# --- --push -------------------------------------------------------------------
+
+@test "--push: lists then pushes a repo that is ahead before the report, exit 0" {
+  clone repo
+  commit_in "$WORK/repo"
+  commit_in "$WORK/repo"
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"⬆️ 1 repo(s) to push:"*"repo (main: 2 commit(s))"*"✅ repo: pushed"*"✅ repo"*"✅ All 1 repo(s) up to date"* ]]
+  [[ $output != *"main: 2 to push"* ]]
+  [ "$(git -C "$WORK/repo" rev-parse HEAD)" = "$(git -C "$REMOTE" rev-parse main)" ]
+}
+
+@test "-P: short form of --push" {
+  clone repo
+  commit_in "$WORK/repo"
+  run "$SCRIPT" -P "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"✅ repo: pushed"* ]]
+}
+
+@test "--push: pushes every branch that is ahead, not only the current one" {
+  clone repo
+  git -C "$WORK/repo" checkout -q -b feature
+  git -C "$WORK/repo" push -q -u origin feature 2>/dev/null
+  commit_in "$WORK/repo"
+  git -C "$WORK/repo" checkout -q main
+  commit_in "$WORK/repo"
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"repo (feature: 1 commit(s), main: 1 commit(s))"* ]]
+  [ "$(git -C "$WORK/repo" rev-parse feature)" = "$(git -C "$REMOTE" rev-parse feature)" ]
+  [ "$(git -C "$WORK/repo" rev-parse main)" = "$(git -C "$REMOTE" rev-parse main)" ]
+}
+
+@test "--push: pushes to the upstream branch even when its name differs" {
+  clone repo
+  git -C "$WORK/repo" checkout -q -b local-name
+  git -C "$WORK/repo" push -q -u origin local-name:remote-name 2>/dev/null
+  commit_in "$WORK/repo"
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$WORK/repo" rev-parse local-name)" = "$(git -C "$REMOTE" rev-parse remote-name)" ]
+  [ -z "$(git -C "$REMOTE" rev-parse -q --verify refs/heads/local-name)" ]
+}
+
+@test "--push: skips a diverged branch (never forces)" {
+  clone repo
+  commit_in "$WORK/repo"
+  push_upstream 1
+  remote_before=$(git -C "$REMOTE" rev-parse main)
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"⬆️ Nothing to push"* ]]
+  [[ $output == *"↕️ main: diverged, 1 to push, 1 to pull"* ]]
+  [ "$(git -C "$REMOTE" rev-parse main)" = "$remote_before" ]
+}
+
+@test "--push: skips branches with no upstream or a deleted upstream" {
+  clone repo
+  git -C "$WORK/repo" checkout -q -b local
+  commit_in "$WORK/repo"
+  git -C "$WORK/repo" checkout -q -b gone
+  git -C "$WORK/repo" push -q -u origin gone 2>/dev/null
+  git -C "$REMOTE" branch -q -D gone
+  commit_in "$WORK/repo"
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"⬆️ Nothing to push"* ]]
+  [ -z "$(git -C "$REMOTE" rev-parse -q --verify refs/heads/local)" ]
+  [ -z "$(git -C "$REMOTE" rev-parse -q --verify refs/heads/gone)" ]
+}
+
+@test "--push: pushes a repo even with uncommitted changes" {
+  clone repo
+  commit_in "$WORK/repo"
+  echo change >> "$WORK/repo/README"
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"✅ repo: pushed"* ]]
+  [[ $output == *"⚠️ 1 uncommitted change(s)"* ]]
+  [ "$(git -C "$WORK/repo" rev-parse HEAD)" = "$(git -C "$REMOTE" rev-parse main)" ]
+}
+
+@test "--push: a failed push is reported, exit 1" {
+  clone repo
+  commit_in "$WORK/repo"
+  printf '#!/bin/sh\nexit 1\n' > "$REMOTE/hooks/pre-receive"
+  chmod +x "$REMOTE/hooks/pre-receive"
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 1 ]
+  [[ $output == *"❌ repo: push failed"* ]]
+  [[ $output == *"⬆️ main: 1 to push"* ]]
+  [[ $output == *"❌ push failed"* ]]
+}
+
+@test "--push: nothing to push when everything is up to date" {
+  clone repo
+  run "$SCRIPT" --push "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"⬆️ Nothing to push"* ]]
+}
+
+@test "--pull --push: pulls the repos behind and pushes the repos ahead" {
+  clone ahead
+  clone behind
+  commit_in "$WORK/ahead"
+  git -C "$WORK/ahead" push -q
+  commit_in "$WORK/ahead"
+  run "$SCRIPT" --pull --push "$WORK"
+  [ "$status" -eq 0 ]
+  [[ $output == *"✅ behind: pulled"*"✅ ahead: pushed"* ]]
+  [[ $output == *"✅ All 2 repo(s) up to date"* ]]
+}
+
 @test "invalid long option: exit 2" {
   run "$SCRIPT" --nope
   [ "$status" -eq 2 ]
